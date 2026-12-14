@@ -66,13 +66,28 @@ Point `MEMORATUM_LLM_ENDPOINT` / `MEMORATUM_LLM_MODEL` at any OpenAI-compatible 
 
 `POST /v4/search` with `q`, `containerTag`, and optional `searchMode` (`hybrid` default, `memories`, `documents`), `limit` (1–100), `threshold`, `filters` (AND-equality over metadata), `rerank` (recency-blended rescoring). Hits carry `memory` or `chunk` plus `similarity`. Full reference: [`docs/API.md`](docs/API.md).
 
+`similarity` is a **fused rank score, not a cosine**: reciprocal-rank fusion puts useful values around `0.01`–`0.017`, and the scale moves with corpus size. Do not hand it a cosine-style threshold; that is what `minSimilarity` is for.
+
+### Retrieval quality needs a real embedder
+
+The default `MEMORATUM_EMBEDDINGS_PROVIDER=hash` is a deterministic stub — one random vector per string, no token signal. It keeps the pipeline runnable offline, but its vector leg is noise, so retrieval is effectively keyword-only.
+
+For offline semantic recall, install the extra and switch provider:
+
+```sh
+uv sync --extra embeddings
+MEMORATUM_EMBEDDINGS_PROVIDER=fastembed uv run python -m memoratum
+```
+
+`fastembed` runs `BAAI/bge-small-en-v1.5` locally (no API key; the model downloads once). Any OpenAI-compatible endpoint works with `MEMORATUM_EMBEDDINGS_PROVIDER=api` plus `MEMORATUM_EMBEDDINGS_ENDPOINT`/`MODEL`. See [`docs/PROVIDERS.md`](docs/PROVIDERS.md).
+
 ## Configuration
 
 | Env | Default | Purpose |
 |---|---|---|
 | `MEMORATUM_DATA_DIR` | `./.memoratum-data` | SQLite file location |
 | `MEMORATUM_API_KEY` | _(first boot mints one)_ | Fixed admin Bearer key |
-| `MEMORATUM_EMBEDDINGS_PROVIDER` | `hash` | `hash` (offline dev) or `api` |
+| `MEMORATUM_EMBEDDINGS_PROVIDER` | `hash` | `fastembed` (offline semantic) or `api`; `hash` is a pipeline stub, not retrieval |
 | `MEMORATUM_EMBEDDINGS_ENDPOINT/MODEL/KEY` | — | OpenAI-compatible endpoint |
 | `MEMORATUM_LLM_ENDPOINT/MODEL/KEY` | — | Chat endpoint for dreaming |
 | `MEMORATUM_WEBHOOK_ENCRYPTION_KEY` | generated local key file | Fernet key(s) for webhook secrets at rest |

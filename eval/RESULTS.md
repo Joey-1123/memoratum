@@ -6,6 +6,13 @@
 >
 > A trustworthy comparison of two runs is `memoratum.eval_compare`, which refuses to print two figures as a comparison when their manifests disagree.
 
+## All axes run on the offline stub
+
+Every figure below was measured with `HashEmbedder:64`: deterministic random vectors with no
+token signal. They measure the keyword leg and the pipeline (chunking, fusion, isolation,
+cost, latency), **not** semantic retrieval quality. The providers that do carry meaning are
+described in `docs/PROVIDERS.md`.
+
 ## Axis gates
 
 | axis | gate | gated figure | value |

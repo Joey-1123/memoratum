@@ -289,3 +289,16 @@ def test_opencode_plugin_exports_both_generations():
         "the V1 adapter must register the V1 system hook"
     )
     assert "ctx.session.hook(" in setup_part, "the V2 adapter must register the V2 hooks"
+
+
+def test_readme_names_the_semantic_embedding_path():
+    """The default embedder is a stub; the README must say so and name the real one.
+
+    Retrieval quality is invisible to `node --check` and to a pipeline test: the
+    default run works, it just cannot find a paraphrase. If the only provider the
+    README lists is `hash`, a reader configures noise and never learns otherwise.
+    """
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "fastembed" in readme, "the README must name the offline semantic provider"
+    assert "pipeline stub" in readme, "the README must call hash a stub, not a normal default"
+    assert "uv sync --extra embeddings" in readme, "the README must show how to install it"
