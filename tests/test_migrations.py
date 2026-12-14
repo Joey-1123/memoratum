@@ -108,7 +108,7 @@ def test_startup_fails_loudly_when_version_is_ahead_of_code(tmp_path, monkeypatc
 
 
 def test_migrations_with_foreign_keys_pragma_still_apply(tmp_path, monkeypatch):
-    """PRAGMA foreign_keys is a no-op inside a transaction, so those run unwrapped."""
+    """Disable foreign keys before the transaction, then restore enforcement."""
     from memoratum import db
 
     path = _db_file(tmp_path)
