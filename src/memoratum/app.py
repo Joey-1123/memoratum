@@ -90,6 +90,7 @@ class SearchIn(StrictModel):
     containerTag: str = "default"
     limit: int = Field(default=10, ge=1, le=100)
     threshold: float = Field(default=0.0, ge=0.0)
+    minSimilarity: float = Field(default=0.0, ge=0.0, le=1.0)
     searchMode: str = "hybrid"
     filters: dict[str, Any] | None = None
     rerank: bool = False
@@ -2828,6 +2829,7 @@ def create_app(
                 project_id=project_id,
                 limit=query.limit,
                 threshold=query.threshold,
+                min_similarity=query.minSimilarity,
                 search_mode=query.searchMode,
                 filters=query.filters,
                 rerank=query.rerank,

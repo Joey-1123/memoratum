@@ -117,6 +117,7 @@ class Client:
         search_mode: str = "hybrid",
         limit: int = 10,
         threshold: float = 0.0,
+        min_similarity: float = 0.0,
         filters: dict[str, Any] | None = None,
         rerank: bool = False,
     ) -> dict[str, Any]:
@@ -128,6 +129,7 @@ class Client:
                 "searchMode": search_mode,
                 "limit": limit,
                 "threshold": threshold,
+                "minSimilarity": min_similarity,
                 "filters": filters,
                 "rerank": rerank,
             },

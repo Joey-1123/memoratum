@@ -64,7 +64,7 @@ Point `MEMORATUM_LLM_ENDPOINT` / `MEMORATUM_LLM_MODEL` at any OpenAI-compatible 
 
 ## Search
 
-`POST /v4/search` with `q`, `containerTag`, and optional `searchMode` (`hybrid` default, `memories`, `documents`), `limit` (1–100), `threshold`, `filters` (AND-equality over metadata), `rerank` (recency-blended rescoring). Hits carry `memory` or `chunk` plus `similarity`. Full reference: [`docs/API.md`](docs/API.md).
+`POST /v4/search` with `q`, `containerTag`, and optional `searchMode` (`hybrid` default, `memories`, `documents`), `limit` (1–100), `threshold`, `minSimilarity`, `filters` (AND-equality over metadata), `rerank` (recency-blended rescoring). Hits carry `memory` or `chunk` plus `similarity`. Full reference: [`docs/API.md`](docs/API.md).
 
 `similarity` is a **fused rank score, not a cosine**: reciprocal-rank fusion puts useful values around `0.01`–`0.017`, and the scale moves with corpus size. Do not hand it a cosine-style threshold; that is what `minSimilarity` is for.
 

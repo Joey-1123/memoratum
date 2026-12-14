@@ -46,3 +46,30 @@ def test_threshold_filters_weak_hits() -> None:
     strict = search(conn, e, "cat mat", container_tag="u1", limit=10, threshold=0.99)
     assert len(strict) <= len(loose)
     conn.close()
+
+
+def test_min_similarity_is_a_floor_on_the_vector_leg() -> None:
+    """minSimilarity asks "is this genuinely similar", which fused scores cannot.
+
+    With the offline hash embedder every candidate is noise, so a query that
+    shares no token with the corpus must still return something at the default
+    and nothing once an absolute cosine floor is applied.
+    """
+    from memoratum.search import search
+
+    conn, e = _setup()
+    loose = search(conn, e, "zebra", container_tag="u1", limit=10)
+    assert loose, "the default is best-effort: noise still yields candidates"
+    strict = search(conn, e, "zebra", container_tag="u1", limit=10, min_similarity=0.999)
+    assert strict == []
+    conn.close()
+
+
+def test_min_similarity_does_not_weaken_lexical_recall() -> None:
+    from memoratum.search import search
+
+    conn, e = _setup()
+    hits = search(conn, e, "cat mat", container_tag="u1", limit=10, min_similarity=0.999)
+    assert hits, "a keyword match must survive a vector-similarity floor"
+    assert "cat" in hits[0]["chunk"]
+    conn.close()

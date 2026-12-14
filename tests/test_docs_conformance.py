@@ -301,4 +301,5 @@ def test_readme_names_the_semantic_embedding_path():
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert "fastembed" in readme, "the README must name the offline semantic provider"
     assert "pipeline stub" in readme, "the README must call hash a stub, not a normal default"
+    assert "minSimilarity" in readme, "the README must separate fused score from vector cosine"
     assert "uv sync --extra embeddings" in readme, "the README must show how to install it"

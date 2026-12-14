@@ -199,6 +199,7 @@ def search(
     project_id: str | None = None,
     limit: int = 10,
     threshold: float = 0.0,
+    min_similarity: float = 0.0,
     keyword_limit: int = 50,
     search_mode: str = "hybrid",
     filters: dict[str, Any] | None = None,
@@ -206,6 +207,14 @@ def search(
     reranker: Reranker | None = None,
     vector_store: VectorStore | None = None,
 ) -> list[dict[str, Any]]:
+    """Hybrid chunk+fact retrieval, fused with RRF and scored per rank.
+
+    ``threshold`` filters the *fused* score (small numbers: 0.01-0.017 for a
+    match), while ``min_similarity`` is an absolute floor on the raw vector
+    similarity. A candidate below that floor is not a vector match, but it is
+    still returned if the keyword leg matched it, so lexical recall is never
+    weakened by asking for semantic precision.
+    """
     want_chunks = search_mode in ("hybrid", "documents")
     want_facts = search_mode in ("hybrid", "memories")
 
@@ -324,6 +333,10 @@ def search(
         except Exception:  # noqa: BLE001 — an unavailable index falls back to SQLite search
             store_ranked = []
     store_ranked.sort(key=lambda item: item[1], reverse=True)
+    if min_similarity > 0.0:
+        # A store score is a similarity in the store's own space; below the floor
+        # it is not a candidate, but a keyword match can still return the document.
+        store_ranked = [item for item in store_ranked if item[1] >= min_similarity]
     for rank, (key, _similarity) in enumerate(store_ranked, start=1):
         scores[key] = scores.get(key, 0.0) + 0.6 / (_RRF_K + rank)
 
@@ -374,7 +387,9 @@ def search(
             key=lambda t: t[1],
             reverse=True,
         )
-        for rank, (key, _sim) in enumerate(vec_ranked, start=1):
+        for rank, (key, similarity) in enumerate(vec_ranked, start=1):
+            if min_similarity > 0.0 and similarity < min_similarity:
+                continue
             scores[key] = scores.get(key, 0.0) + 0.6 / (_RRF_K + rank)
 
     if want_chunks:
