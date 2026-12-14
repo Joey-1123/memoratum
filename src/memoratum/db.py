@@ -17,6 +17,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
+from memoratum.rerank import STOPWORDS
+
 # Rebuild the unique key first, then restore the legacy dreaming column as a
 # separate migration so databases interrupted during the rebuild can recover.
 _MIGRATIONS: tuple[str, ...] = (
@@ -1393,8 +1395,15 @@ def add_chunks(
 
 
 def fts_query(query: str) -> str | None:
-    """Sanitize free text into an FTS5 MATCH expression (OR of quoted tokens)."""
+    """Sanitize free text into an FTS5 MATCH expression (OR of quoted content tokens).
+
+    Stopwords are dropped before the OR: every English document contains "the",
+    so keeping them made every query a keyword hit on every document, inflated
+    the fused score with noise, and made ``threshold`` behave unpredictably. A
+    query that is nothing but stopwords has no keyword leg at all.
+    """
     tokens = re.findall(r"[A-Za-z0-9_]+", query)
+    tokens = [token for token in tokens if token.lower() not in STOPWORDS]
     if not tokens:
         return None
     return " OR ".join(f'"{t}"' for t in tokens)
