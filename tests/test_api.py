@@ -47,6 +47,25 @@ def test_validation_and_errors() -> None:
     assert c.get("/v3/documents/nope").json()["error"]["code"] == "NOT_FOUND"
 
 
+def test_search_min_similarity_contract() -> None:
+    """The floor is a cosine in [0, 1], and it filters the wire, not the client."""
+    os.environ.pop("MEMORATUM_EMBEDDINGS_PROVIDER", None)
+    c = _client()
+    assert c.post("/v3/documents", json={"content": "The cat sat on the mat."}).status_code == 201
+    _drain()
+
+    out_of_range = c.post("/v4/search", json={"q": "cat", "minSimilarity": 1.5})
+    assert out_of_range.status_code == 422
+
+    lexical = c.post("/v4/search", json={"q": "cat", "minSimilarity": 0.999})
+    assert lexical.status_code == 200, lexical.text
+    assert lexical.json()["results"], "a keyword match must survive the floor"
+
+    semantic = c.post("/v4/search", json={"q": "zebra", "minSimilarity": 0.999})
+    assert semantic.status_code == 200, semantic.text
+    assert semantic.json()["results"] == []
+
+
 def test_bearer_auth_and_scoping() -> None:
     c = _client(auth=True)
     assert c.post("/v3/documents", json={"content": "x", "containerTag": "u1"}).status_code == 401

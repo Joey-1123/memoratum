@@ -20,6 +20,7 @@ import os
 import re
 import shlex
 import subprocess
+import sys
 
 import pytest
 
@@ -188,7 +189,11 @@ def test_each_axis_embedded_command_runs_verbatim(tmp_path) -> None:
         assert embedded, f"{module} embedded no command"
 
         # Re-run the embedded command verbatim, redirecting only the output paths.
+        # The interpreter is taken from the running test, not from PATH: `uv run`
+        # puts the venv there, but a test invoked as `.venv/Scripts/python -m pytest`
+        # does not, and then bare `python` cannot import memoratum.
         rerun = list(embedded)
+        rerun[0] = sys.executable
         rerun[rerun.index("--out-md") + 1] = str(tmp_path / "again.md")
         rerun[rerun.index("--out-json") + 1] = str(tmp_path / "again.json")
         proc = subprocess.run(rerun, capture_output=True, text=True, cwd=REPO_ROOT, check=False)

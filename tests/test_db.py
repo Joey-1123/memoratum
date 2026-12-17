@@ -55,6 +55,24 @@ def test_fts_special_chars_do_not_error() -> None:
     db.close()
 
 
+def test_keyword_search_ignores_stopwords() -> None:
+    """A document is not a keyword hit because it contains "the".
+
+    Before this, fts_query() OR-ed every token, so any query with a stopword
+    matched every document -- 6 of 6, 12 of 12 -- and handed the keyword leg's
+    score to all of them.
+    """
+    from memoratum.db import add_chunks, create_document, keyword_search
+
+    db = _open()
+    doc = create_document(db, container_tag="u1", content="x")
+    add_chunks(db, doc["id"], ["The cat sat on the mat."])
+    assert keyword_search(db, "the of and in is", limit=5) == []
+    hits = keyword_search(db, "where is the cat", limit=5)
+    assert len(hits) == 1 and hits[0]["text"] == "The cat sat on the mat."
+    db.close()
+
+
 def test_concurrent_writers_with_own_connections() -> None:
     import threading
 

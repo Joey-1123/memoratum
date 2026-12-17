@@ -43,6 +43,7 @@ the response contains `documents` and `total` for pagination.
 | `searchMode` | `"hybrid"` \| `"memories"` \| `"documents"` | `"hybrid"` | facts vs chunks vs both |
 | `limit` | 1–100 | `10` | |
 | `threshold` | ≥ 0 | `0.0` | applied to fused RRF scores (small numbers — see ARCHITECTURE.md) |
+| `minSimilarity` | 0.0–1.0 | `0.0` | absolute floor on the raw vector similarity; below it a candidate is not a vector match, but still returned if the keyword leg matched it |
 | `filters` | object \| null | `null` | AND-equality over metadata |
 | `rerank` | bool | `false` | recency-blended rescoring of top candidates |
 
