@@ -130,9 +130,11 @@ uv run ruff check .       # lint
 uv run ruff format .      # format
 ```
 
-Workflow: feature branches, one logical change per commit (`feat:`/`fix:`/`chore:`/`docs:`), tests before code, PR with review record, merge, delete branch. Security model and accepted trade-offs: [`docs/SECURITY.md`](docs/SECURITY.md).
+Workflow: feature branches, one logical change per commit (`feat:`/`fix:`/`chore:`/`docs:`), tests before code, PR with review record, merge commit once all checks pass (see [`CONTRIBUTING.md`](CONTRIBUTING.md)). Security model and accepted trade-offs: [`docs/SECURITY.md`](docs/SECURITY.md).
 
 ## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for development setup, checks, PR expectations, and the AI-assistance disclosure policy.
 
 PRs welcome: keep slices small and tested, follow the existing per-module test layout, update `CHANGELOG.md` under a new `Unreleased` section, and keep `docs/` consistent with code. Client code (`src/memoratum/client.py`, `clients/`) is MIT-licensed (see `LICENSE-MIT`); everything else is AGPL-3.0.
 
