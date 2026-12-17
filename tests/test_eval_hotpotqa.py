@@ -538,13 +538,14 @@ def test_the_joint_rate_counts_only_complete_evidence() -> None:
     """Mutant: `evidence_recall > 0` instead of `== 1.0`.
 
     The joint rate is the multi-hop claim, and "found something" is not "found both hops".
-    With this fixture neither question reaches recall 1.0 at k=5, so the rate must be 0.0 —
-    a mutant crediting partial successes would report a non-zero multi-hop rate for a run
-    that found no complete question.
+    k=1 is used deliberately: the fixture's questions need 2 and 3 gold sentences, so a
+    single hit can never complete one. At k=5 the retrieval changes in #63 made both
+    questions fully answerable, which broke this test's premise without changing the
+    metric it checks — the premise must come from the corpus, not from ranking quality.
     """
-    result = _evaluate(k=5)
+    result = _evaluate(k=1)
     complete = [row for row in result["questions"] if row["evidence_recall"] == 1.0]
-    assert complete == [], "the fixture's premise is that no question is fully answered at k=5"
+    assert complete == [], "one hit cannot complete a question needing 2-3 gold sentences"
     assert result["joint_evidence_rate"] == pytest.approx(0.0), (
         "a question missing any gold evidence must not count toward the joint rate"
     )
@@ -738,8 +739,11 @@ def test_the_cli_exits_gate_failed_when_recall_misses_the_baseline(tmp_path) -> 
         "| evidence_recall | 0.99 | 0.0 | smoke | 42 | documents | n/a | `run` |\n",
         encoding="utf-8",
     )
+    # k=1 keeps the miss structural: the fixture needs 2 and 3 gold sentences per
+    # question, so a 0.99 floor cannot be met. At k=5 retrieval can now answer both
+    # fully (#63), which would make this test assert the opposite of its name.
     code, _, err = _run_cli(
-        ["--data", FIXTURE, "--n", "2", "--seed", "42", "--k", "5", "--baseline", str(baseline)]
+        ["--data", FIXTURE, "--n", "2", "--seed", "42", "--k", "1", "--baseline", str(baseline)]
     )
     assert code == 1, (code, err)
     assert "gate" in err.lower(), err
