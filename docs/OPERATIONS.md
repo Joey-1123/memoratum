@@ -1,5 +1,30 @@
 # Operations
 
+## Startup migrations
+
+The server and background worker can start together against one local data
+volume. Each pending migration takes SQLite's write lock before reading its
+recorded version again. A process that waited for another startup skips a
+version that has already committed; migration statements and their version
+stamp commit together. Table-rebuild migrations disable foreign-key enforcement
+for that connection before the transaction and restore its prior state after
+commit or rollback. Integrity and foreign-key checks still run after migration.
+
+The connection's 15-second busy timeout is configured before WAL setup. Only
+SQLite BUSY errors during the WAL-mode transition are retried, with a short wait
+and one 15-second monotonic budget; each attempt uses the remaining budget. The
+normal busy timeout is restored afterward. Other SQLite errors propagate without
+retry. This budget covers the WAL transition, not all migrations combined; each
+migration still waits up to the ordinary busy timeout for its write lock. A
+writer that outlasts that timeout can still make startup fail. A newer database
+schema remains a startup error, including when another process advances it while
+this build waits.
+This supports the existing server-plus-worker deployment, not multiple HTTP
+servers or a shared database across hosts.
+
+For the measured fresh-volume regression and its runnable command, see
+[`tests/benchmarks/migrations.md`](../tests/benchmarks/migrations.md).
+
 ## Backup and restore
 
 Memoratum uses SQLite WAL mode. Use the bundled helper for a consistent local
@@ -101,16 +126,16 @@ to the filesystem.
 
 ## Small-deployment HA
 
-The default server is a single-process SQLite deployment. SQLite permits one
-writer at a time, so run exactly one active writer process against the shared
-volume.
+The default SQLite deployment runs one HTTP server process and its background
+worker. SQLite permits one writer at a time and serializes their writes.
 
 Requests are no longer serialised: the per-request database lock covers connection
 setup only and is released before the endpoint body runs, so concurrent readers
 proceed in parallel under WAL. See `tests/benchmarks/concurrency.md` for the
 measurement. Writes still contend with each other, and a contended writer waits up
-to `busy_timeout` (15s) rather than failing. For a small high-availability setup, run one active writer
-against a shared local volume, put a reverse proxy in front for TLS and
+to `busy_timeout` (15s) rather than failing. For a small high-availability setup,
+run one active HTTP server with its worker against a shared local volume, put a
+reverse proxy in front for TLS and
 request limits, and schedule the backup command above. Do not point multiple
 independent server processes at the same SQLite file.
 

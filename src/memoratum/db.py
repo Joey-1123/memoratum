@@ -14,6 +14,7 @@ import secrets
 import sqlite3
 import time
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -513,23 +514,57 @@ _MIGRATIONS: tuple[str, ...] = (
 )
 
 
-def connect(path: str) -> sqlite3.Connection:
-    # check_same_thread=False: FastAPI runs dependency setup and endpoint bodies
-    # on different worker threads; each request still gets its own connection.
-    db = sqlite3.connect(path, check_same_thread=False)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA journal_mode=WAL")
-    db.execute("PRAGMA busy_timeout=15000")
-    db.execute("PRAGMA foreign_keys=ON")
-    db.execute(
-        "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at REAL NOT NULL)"
-    )
+def _enable_wal(db: sqlite3.Connection) -> None:
+    """Retry only SQLite BUSY during the WAL transition, within one timeout budget."""
+    with contextlib.closing(db.execute("PRAGMA busy_timeout")) as cursor:
+        busy_timeout = cursor.fetchone()[0]
+    deadline = time.monotonic() + busy_timeout / 1000
+    last_busy = None
+    try:
+        while True:
+            remaining = deadline - time.monotonic()
+            if last_busy is not None and remaining <= 0:
+                raise last_busy
+            db.execute(f"PRAGMA busy_timeout={max(0, int(remaining * 1000))}").close()
+            try:
+                with contextlib.closing(db.execute("PRAGMA journal_mode=WAL")) as cursor:
+                    cursor.fetchone()
+                return
+            except sqlite3.OperationalError as error:
+                code = getattr(error, "sqlite_errorcode", None)
+                if code is None or code & 0xFF != sqlite3.SQLITE_BUSY:
+                    raise
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise
+                last_busy = error
+                time.sleep(min(0.01, remaining))
+    finally:
+        db.execute(f"PRAGMA busy_timeout={busy_timeout}").close()
+
+
+def _schema_version(db: sqlite3.Connection) -> int:
     current = db.execute("SELECT COALESCE(MAX(version), 0) FROM schema_migrations").fetchone()[0]
     if current > len(_MIGRATIONS):
         raise RuntimeError(
             f"database schema version {current} is ahead of this build"
             f" ({len(_MIGRATIONS)} migrations); refusing to start against a newer schema"
         )
+    return current
+
+
+def connect(path: str) -> sqlite3.Connection:
+    # check_same_thread=False: FastAPI runs dependency setup and endpoint bodies
+    # on different worker threads; each request still gets its own connection.
+    db = sqlite3.connect(path, timeout=15, check_same_thread=False)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA busy_timeout=15000").close()
+    _enable_wal(db)
+    db.execute("PRAGMA foreign_keys=ON")
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, applied_at REAL NOT NULL)"
+    )
+    current = _schema_version(db)
     for i, sql in enumerate(_MIGRATIONS, start=1):
         if i > current:
             _apply_migration(db, i, sql)
@@ -541,46 +576,53 @@ def connect(path: str) -> sqlite3.Connection:
     return db
 
 
+def _migration_statements(sql: str) -> Iterator[str]:
+    """Let SQLite recognize boundaries, including trigger bodies and quoted semicolons."""
+    start = 0
+    for match in re.finditer(";", sql):
+        end = match.end()
+        statement = sql[start:end]
+        if sqlite3.complete_statement(statement):
+            yield statement
+            start = end
+    if sql[start:].strip():
+        yield sql[start:]
+
+
 def _apply_migration(db: sqlite3.Connection, version: int, sql: str) -> None:
-    """Apply one migration atomically and record it in the same transaction.
+    """Serialize the version check, migration and stamp in one transaction.
 
-    ``executescript()`` issues an implicit COMMIT before it runs and auto-commits
-    each statement, so a migration that failed halfway used to leave partial DDL
-    behind and made every later startup attempt fail on the leftover object.
+    Another startup may have applied this version since connect() read it. Take
+    the write lock before checking again, including the newer-schema refusal.
+    executescript() cannot run inside this lock: its implicit COMMIT would release
+    it. Execute complete SQLite statements instead, retaining whole trigger bodies.
 
-    BEGIN/COMMIT are placed inside the script text rather than around the call,
-    because ``executescript`` parses the whole string at once -- that keeps trigger
-    bodies containing semicolons intact, which splitting the SQL on ``;`` would not.
-
-    ``version`` and ``applied_at`` are interpolated rather than bound because
-    ``executescript`` accepts no parameters. Both are produced here, never
-    caller-supplied.
+    Foreign-key pragmas are connection-local and a no-op within a transaction.
+    Set enforcement before BEGIN, then restore it after COMMIT or rollback so
+    table-rebuild migrations have the same atomic boundary as the others.
     """
-    now = float(time.time())
-    stamp = f"INSERT INTO schema_migrations(version, applied_at) VALUES ({int(version)}, {now});"
-
+    foreign_keys = None
     if "PRAGMA foreign_keys" in sql:
-        # PRAGMA foreign_keys is a no-op inside a transaction, so this migration
-        # cannot be wrapped. It runs unwrapped and is covered by the post-apply
-        # integrity and foreign-key verification instead.
+        foreign_keys = db.execute("PRAGMA foreign_keys").fetchone()[0]
         db.execute("PRAGMA foreign_keys=OFF")
-        try:
-            db.executescript(sql)
-            db.executescript(stamp)
-            db.commit()
-        except Exception:
-            db.rollback()
-            raise
-        finally:
-            db.execute("PRAGMA foreign_keys=ON")
-        return
-
-    body = sql.strip().rstrip(";").rstrip()
     try:
-        db.executescript(f"BEGIN;\n{body};\n{stamp}\nCOMMIT;")
+        db.execute("BEGIN IMMEDIATE")
+        if _schema_version(db) >= version:
+            db.commit()
+            return
+        for statement in _migration_statements(sql):
+            db.execute(statement)
+        db.execute(
+            "INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+            (int(version), float(time.time())),
+        )
+        db.commit()
     except Exception:
         db.rollback()
         raise
+    finally:
+        if foreign_keys is not None:
+            db.execute("PRAGMA foreign_keys=ON" if foreign_keys else "PRAGMA foreign_keys=OFF")
 
 
 def _verify_schema(db: sqlite3.Connection) -> None:
