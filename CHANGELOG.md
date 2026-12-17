@@ -17,6 +17,8 @@
   posting `Edited <file>: <snippet>` diff echoes, which extracted no facts.
 
 ### Added
+- `CONTRIBUTING.md` with development setup, CI checks, pull-request expectations,
+  and a required disclosure policy for AI-assisted contributions.
 - A behaviour suite for the OpenCode plugin that drives the real plugin
   against a stubbed transport, and a gate that runs it in CI, in the Python
   conformance suite, and by name in the constitution.
